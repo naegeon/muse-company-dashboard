@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Company 대시보드</title>
+<style>
+  :root{
+    --bg:#0f1115; --surface:#171b22; --surface2:#1e242e; --border:#2b333f;
+    --text:#e8ecf1; --muted:#9aa7b4; --accent:#4f9cf9; --warn:#e3b341; --danger:#f26d6d;
+    --queued:#9aa7b4; --inprogress:#4f9cf9; --review:#b083f0; --rework:#e3b341; --blocked:#f26d6d; --done:#3fb68b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text)}
+  header{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--border);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  header h1{font-size:17px;margin:0 8px 0 0}
+  header .spacer{flex:1}
+  select,button,input[type=password],input[type=text]{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:14px}
+  button{cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+  label.chk{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--muted)}
+  #lastUpdated{font-size:12px;color:var(--muted)}
+  #error{display:none;margin:12px 14px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;color:var(--danger);font-size:14px;white-space:pre-wrap}
+  /* token gate */
+  #gate{max-width:520px;margin:8vh auto;padding:24px;background:var(--surface);border:1px solid var(--border);border-radius:14px}
+  #gate h2{margin-top:0;font-size:20px}
+  #gate p{color:var(--muted);font-size:14px;line-height:1.6}
+  #gate form{display:flex;flex-direction:column;gap:10px}
+  #gate input{width:100%}
+  /* board */
+  #board{display:none;gap:12px;padding:14px;align-items:flex-start;overflow-x:auto}
+  .col{flex:1 0 240px;min-width:240px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px}
+  .col h2{font-size:14px;margin:2px 2px 10px;display:flex;align-items:center;gap:7px}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .count{color:var(--muted);font-weight:400;font-size:12px}
+  .card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:9px}
+  .card.need-decision{border-color:var(--warn)}
+  .card .num{color:var(--muted);font-size:12px}
+  .card a.title{color:var(--text);text-decoration:none;font-weight:600;font-size:14px;line-height:1.4;display:block;margin:2px 0 7px;word-break:break-word}
+  .card a.title:hover{color:var(--accent);text-decoration:underline}
+  .badges{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
+  .badge{font-size:11px;padding:2px 7px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+  .badge.team{color:var(--accent);border-color:var(--accent)}
+  .badge.warn{color:#111;background:var(--warn);border-color:var(--warn);font-weight:700}
+  .card .meta{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .card time{font-size:11px;color:var(--muted)}
+  .card button{font-size:12px;padding:4px 9px}
+  .empty{color:var(--muted);font-size:13px;padding:4px 2px}
+  /* detail drawer */
+  #overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20}
+  #drawer{position:fixed;top:0;right:0;height:100%;width:min(640px,100%);background:var(--surface);border-left:1px solid var(--border);z-index:21;overflow-y:auto;padding:18px;display:none}
+  #drawer h2{font-size:18px;line-height:1.4;margin:6px 40px 8px 0;word-break:break-word}
+  #drawer .close{position:absolute;top:12px;right:12px}
+  .md{font-size:14px;line-height:1.65;word-break:break-word}
+  .md img,.md video{max-width:100%;border-radius:8px}
+  .md audio{width:100%}
+  .md pre{background:var(--bg);padding:10px;border-radius:8px;overflow-x:auto}
+  .md code{background:var(--bg);padding:1px 5px;border-radius:5px;font-size:13px}
+  .md a{color:var(--accent)}
+  .comment{border:1px solid var(--border);border-radius:10px;padding:12px;margin:12px 0;background:var(--surface2)}
+  .comment .who{font-size:12px;color:var(--muted);margin-bottom:6px}
+  hr.sep{border:none;border-top:1px solid var(--border);margin:18px 0}
+  @media (max-width:640px){
+    header h1{font-size:15px}
+    #board{padding:10px;gap:10px}
+    .col{flex-basis:82vw;min-width:82vw}
+    #gate{margin:4vh 12px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Muse Company 대시보드</h1>
+  <select id="teamFilter" aria-label="팀 필터"><option value="">모든 팀</option></select>
+  <label class="chk"><input type="checkbox" id="onlyDecision"> need-decision만</label>
+  <label class="chk"><input type="checkbox" id="autoRefresh"> 자동 새로고침(60초)</label>
+  <span class="spacer"></span>
+  <span id="lastUpdated"></span>
+  <button id="refreshBtn" type="button">새로고침</button>
+  <button id="logoutBtn" type="button" style="display:none">토큰 삭제</button>
+</header>
+
+<div id="error" role="alert"></div>
+
+<section id="gate">
+  <h2>GitHub 토큰 입력</h2>
+  <p>이 페이지는 빈 껍데기 코드만 공개되어 있습니다. 보드 데이터(<code>naegeon/muse-company</code> 비공개 레포 이슈)는
+     입력한 토큰으로 브라우저에서 GitHub API를 직접 호출해 읽습니다.
+     토큰은 이 브라우저의 <code>localStorage</code>에만 저장되고 서버로 전송되지 않습니다.</p>
+  <p>토큰 권한: <code>naegeon/muse-company</code> 레포의 Issues 읽기 권한
+     (fine-grained 토큰이면 해당 레포 선택 + Issues: Read-only, classic 토큰이면 <code>repo</code> 범위).</p>
+  <form id="tokenForm">
+    <input type="password" id="tokenInput" placeholder="GitHub 토큰 붙여넣기" autocomplete="off" required>
+    <button class="primary" type="submit">연결하고 보드 열기</button>
+  </form>
+</section>
+
+<main id="board" aria-label="상태 칸반 보드"></main>
+
+<div id="overlay"></div>
+<aside id="drawer" aria-label="이슈 상세">
+  <button class="close" id="drawerClose" type="button">닫기 ✕</button>
+  <div id="drawerContent"></div>
+</aside>
+
+<script>
+"use strict";
+const OWNER = "naegeon", REPO = "muse-company";
+const TOKEN_KEY = "muse-company-dashboard:github-token";
+const COLUMNS = [
+  ["status:queued",      "queued · 대기",      "var(--queued)"],
+  ["status:in-progress", "in-progress · 진행", "var(--inprogress)"],
+  ["status:review",      "review · 검토",      "var(--review)"],
+  ["status:rework",      "rework · 재작업",    "var(--rework)"],
+  ["status:blocked",     "blocked · 막힘",     "var(--blocked)"],
+  ["status:done",        "done · 완료",        "var(--done)"],
+];
+let issues = [], autoTimer = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const token = () => localStorage.getItem(TOKEN_KEY) || "";
+const labelsOf = issue => (issue.labels || []).map(l => typeof l === "string" ? l : l.name);
+const fmtTime = iso => new Date(iso).toLocaleString("ko-KR", {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+
+function showError(msg){ const e=$("error"); e.textContent=msg; e.style.display=msg?"block":"none"; }
+
+async function api(path){
+  const res = await fetch("https://api.github.com" + path, {
+    headers: { "Authorization": "Bearer " + token(), "Accept": "application/vnd.github+json" }
+  });
+  if (!res.ok) throw new Error("GitHub API " + res.status + " — 토큰 권한(naegeon/muse-company Issues 읽기)을 확인하세요.");
+  return res.json();
+}
+
+async function load(){
+  showError("");
+  try {
+    const data = await api(`/repos/${OWNER}/${REPO}/issues?state=all&per_page=100&sort=updated&direction=desc`);
+    issues = data.filter(i => !i.pull_request);
+    $("lastUpdated").textContent = "마지막 갱신 " + new Date().toLocaleTimeString("ko-KR");
+    buildTeamFilter(); render();
+  } catch (err) { showError(String(err.message || err)); }
+}
+
+function buildTeamFilter(){
+  const sel = $("teamFilter"), cur = sel.value;
+  const teams = [...new Set(issues.flatMap(i => labelsOf(i).filter(l => l.startsWith("team:"))))].sort();
+  sel.innerHTML = '<option value="">모든 팀</option>' +
+    teams.map(t => `<option value="${esc(t)}">${esc(t.replace("team:",""))}</option>`).join("");
+  if (teams.includes(cur)) sel.value = cur;
+}
+
+function statusOf(issue){
+  const ls = labelsOf(issue);
+  const found = COLUMNS.map(c => c[0]).find(s => ls.includes(s));
+  if (found) return found;
+  return issue.state === "closed" ? "status:done" : "status:queued";
+}
+
+function render(){
+  const team = $("teamFilter").value, onlyDec = $("onlyDecision").checked;
+  const visible = issues.filter(i => {
+    const ls = labelsOf(i);
+    if (team && !ls.includes(team)) return false;
+    if (onlyDec && !ls.includes("need-decision")) return false;
+    return true;
+  });
+  $("board").innerHTML = COLUMNS.map(([key, title, color]) => {
+    const cards = visible.filter(i => statusOf(i) === key);
+    return `<section class="col"><h2><span class="dot" style="background:${color}"></span>${esc(title)} <span class="count">${cards.length}</span></h2>` +
+      (cards.length ? cards.map(cardHtml).join("") : '<div class="empty">없음</div>') + "</section>";
+  }).join("");
+  document.querySelectorAll("[data-detail]").forEach(b =>
+    b.addEventListener("click", () => openDetail(Number(b.dataset.detail))));
+}
+
+function cardHtml(issue){
+  const ls = labelsOf(issue);
+  const teams = ls.filter(l => l.startsWith("team:"));
+  const needDec = ls.includes("need-decision");
+  const others = ls.filter(l => !l.startsWith("team:") && !l.startsWith("status:") && l !== "need-decision" && l !== "coordinator:rumi");
+  return `<article class="card${needDec ? " need-decision" : ""}">
+    <span class="num">#${issue.number}${issue.state === "closed" ? " · closed" : ""}</span>
+    <a class="title" href="${esc(issue.html_url)}" target="_blank" rel="noopener">${esc(issue.title)}</a>
+    <div class="badges">
+      ${teams.map(t => `<span class="badge team">${esc(t.replace("team:",""))}</span>`).join("")}
+      ${needDec ? '<span class="badge warn">need-decision</span>' : ""}
+      ${others.map(l => `<span class="badge">${esc(l)}</span>`).join("")}
+    </div>
+    <div class="meta">
+      <time title="${esc(issue.updated_at)}">갱신 ${esc(fmtTime(issue.updated_at))}</time>
+      <button type="button" data-detail="${issue.number}">상세 보기</button>
+    </div>
+  </article>`;
+}
+
+/* --- minimal, escape-first markdown with media rendering --- */
+function mediaHtml(url, alt){
+  const clean = url.split(/[?#]/)[0].toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|svg|avif)$/.test(clean))
+    return `<img src="${esc(url)}" alt="${esc(alt || "")}" loading="lazy">`;
+  if (/\.(mp4|mov|webm)$/.test(clean))
+    return `<video src="${esc(url)}" controls preload="metadata"></video>`;
+  if (/\.(mp3|wav|ogg|m4a)$/.test(clean))
+    return `<audio src="${esc(url)}" controls preload="metadata"></audio>`;
+  return null;
+}
+function inline(s){
+  s = esc(s);
+  s = s.replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, (m, alt, url) => mediaHtml(url, alt) || m);
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (m, text, url) =>
+    mediaHtml(url, text) || `<a href="${url}" target="_blank" rel="noopener">${text}</a>`);
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, url) =>
+    pre + (mediaHtml(url, "") || `<a href="${url}" target="_blank" rel="noopener">${url}</a>`));
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  return s;
+}
+function md(src){
+  if (!src) return '<p class="empty">(본문 없음)</p>';
+  const lines = String(src).split(/\r?\n/); let html = "", inCode = false, inList = false;
+  for (const line of lines){
+    if (line.trim().startsWith("```")){
+      html += inCode ? "</pre>" : "<pre>"; inCode = !inCode; continue;
+    }
+    if (inCode){ html += esc(line) + "\n"; continue; }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    if (inList && !li){ html += "</ul>"; inList = false; }
+    if (h) html += `<h${h[1].length + 2}>${inline(h[2])}</h${h[1].length + 2}>`;
+    else if (li){ if (!inList){ html += "<ul>"; inList = true; } html += `<li>${inline(li[1])}</li>`; }
+    else if (line.trim() === "") html += "";
+    else html += `<p>${inline(line)}</p>`;
+  }
+  if (inList) html += "</ul>";
+  if (inCode) html += "</pre>";
+  return html;
+}
+
+async function openDetail(number){
+  const issue = issues.find(i => i.number === number);
+  if (!issue) return;
+  $("overlay").style.display = "block"; $("drawer").style.display = "block";
+  const ls = labelsOf(issue);
+  $("drawerContent").innerHTML =
+    `<span class="num" style="color:var(--muted);font-size:12px">#${issue.number} · ${esc(issue.state)} · 갱신 ${esc(fmtTime(issue.updated_at))}</span>
+     <h2>${esc(issue.title)}</h2>
+     <div class="badges">${ls.map(l => `<span class="badge${l.startsWith("team:") ? " team" : l === "need-decision" ? " warn" : ""}">${esc(l)}</span>`).join("")}</div>
+     <p><a href="${esc(issue.html_url)}" target="_blank" rel="noopener" style="color:var(--accent)">GitHub에서 열기 ↗</a></p>
+     <div class="md">${md(issue.body)}</div>
+     <hr class="sep"><h3>댓글</h3><div id="comments"><p class="empty">불러오는 중…</p></div>`;
+  try {
+    const comments = await api(`/repos/${OWNER}/${REPO}/issues/${number}/comments?per_page=100`);
+    $("comments").innerHTML = comments.length
+      ? comments.map(c => `<div class="comment"><div class="who">${esc(c.user && c.user.login)} · ${esc(fmtTime(c.created_at))}</div><div class="md">${md(c.body)}</div></div>`).join("")
+      : '<p class="empty">댓글 없음</p>';
+  } catch (err) {
+    $("comments").innerHTML = `<p class="empty">댓글을 불러오지 못했습니다: ${esc(err.message || err)}</p>`;
+  }
+}
+function closeDetail(){ $("overlay").style.display = "none"; $("drawer").style.display = "none"; }
+$("drawerClose").addEventListener("click", closeDetail);
+$("overlay").addEventListener("click", closeDetail);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
+
+function enterBoard(){
+  $("gate").style.display = "none";
+  $("board").style.display = "flex";
+  $("logoutBtn").style.display = "";
+  load();
+}
+$("tokenForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = $("tokenInput").value.trim();
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  $("tokenInput").value = "";
+  enterBoard();
+});
+$("logoutBtn").addEventListener("click", () => {
+  localStorage.removeItem(TOKEN_KEY);
+  issues = []; $("board").style.display = "none"; $("gate").style.display = "";
+  $("logoutBtn").style.display = "none"; $("lastUpdated").textContent = ""; closeDetail();
+});
+$("refreshBtn").addEventListener("click", () => { if (token()) load(); });
+$("teamFilter").addEventListener("change", render);
+$("onlyDecision").addEventListener("change", render);
+$("autoRefresh").addEventListener("change", e => {
+  clearInterval(autoTimer); autoTimer = null;
+  if (e.target.checked) autoTimer = setInterval(() => { if (token()) load(); }, 60000);
+});
+
+if (token()) enterBoard();
+</script>
+</body>
+</html>
