@@ -61,6 +61,43 @@
   .comment{border:1px solid var(--border);border-radius:10px;padding:12px;margin:12px 0;background:var(--surface2)}
   .comment .who{font-size:12px;color:var(--muted);margin-bottom:6px}
   hr.sep{border:none;border-top:1px solid var(--border);margin:18px 0}
+
+  /* tabs + chat */
+  .tabs{display:flex;gap:6px}
+  .tabs button[aria-selected=true]{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+  #chat{display:none;grid-template-columns:320px 1fr;gap:0;height:calc(100vh - 57px)}
+  #threadPane{border-right:1px solid var(--border);overflow-y:auto;padding:12px;background:var(--surface)}
+  #threadPane h2{font-size:14px;margin:2px 2px 10px}
+  .thread{display:block;width:100%;text-align:left;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:9px;color:var(--text)}
+  .thread.active{border-color:var(--accent)}
+  .thread .t{font-weight:600;font-size:14px;line-height:1.4;word-break:break-word}
+  .thread .m{font-size:11px;color:var(--muted);margin-top:5px;display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+  #newBox{border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:12px;background:var(--surface2)}
+  #newBox select,#newBox textarea,#composer textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font-size:14px;font-family:inherit}
+  #newBox textarea{min-height:74px;margin:8px 0;resize:vertical}
+  .hint{font-size:12px;color:var(--muted);line-height:1.55}
+  #convPane{display:flex;flex-direction:column;min-width:0}
+  #convHead{padding:12px 14px;border-bottom:1px solid var(--border);background:var(--surface)}
+  #convHead .t{font-weight:700;font-size:15px;word-break:break-word}
+  #messages{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .bubble{max-width:min(78%,680px);border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface2)}
+  .bubble.mine{align-self:flex-end;background:#1c3a5e;border-color:#2c5a8f}
+  .bubble.theirs{align-self:flex-start}
+  .bubble .who{font-size:11px;color:var(--muted);margin-bottom:5px}
+  .bubble .md p{margin:4px 0}
+  #composer{border-top:1px solid var(--border);padding:10px 14px;background:var(--surface);display:flex;gap:8px;align-items:flex-end}
+  #composer textarea{flex:1;min-height:44px;max-height:140px;resize:vertical}
+  #chatNotice{display:none;margin:0 14px 10px;padding:9px 11px;border:1px solid var(--warn);border-radius:8px;color:var(--warn);font-size:13px;white-space:pre-wrap}
+  #backBtn{display:none}
+  @media (max-width:760px){
+    #chat{grid-template-columns:1fr;height:calc(100vh - 97px)}
+    #threadPane{border-right:none}
+    #convPane{display:none}
+    #chat.thread-open #threadPane{display:none}
+    #chat.thread-open #convPane{display:flex}
+    #backBtn{display:inline-block;margin-bottom:8px}
+    .bubble{max-width:92%}
+  }
   @media (max-width:640px){
     header h1{font-size:15px}
     #board{padding:10px;gap:10px}
@@ -72,6 +109,10 @@
 <body>
 <header>
   <h1>Muse Company 대시보드</h1>
+  <nav class="tabs" aria-label="보기 전환">
+    <button id="tabBoard" type="button" aria-selected="true">칸반</button>
+    <button id="tabChat" type="button" aria-selected="false">대화</button>
+  </nav>
   <select id="teamFilter" aria-label="팀 필터"><option value="">모든 팀</option></select>
   <label class="chk"><input type="checkbox" id="onlyDecision"> need-decision만</label>
   <label class="chk"><input type="checkbox" id="autoRefresh"> 자동 새로고침(60초)</label>
@@ -88,8 +129,12 @@
   <p>이 페이지는 빈 껍데기 코드만 공개되어 있습니다. 보드 데이터(<code>naegeon/muse-company</code> 비공개 레포 이슈)는
      입력한 토큰으로 브라우저에서 GitHub API를 직접 호출해 읽습니다.
      토큰은 이 브라우저의 <code>localStorage</code>에만 저장되고 서버로 전송되지 않습니다.</p>
-  <p>토큰 권한: <code>naegeon/muse-company</code> 레포의 Issues 읽기 권한
-     (fine-grained 토큰이면 해당 레포 선택 + Issues: Read-only, classic 토큰이면 <code>repo</code> 범위).</p>
+  <p>토큰 권한: 대화 기능을 쓰려면 두 레포 권한이 모두 필요합니다.</p>
+  <p>① <code>naegeon/muse-company</code>: Issues 읽기+쓰기
+     (fine-grained: 해당 레포 + Issues: Read and write)<br>
+     ② <code>naegeon/muse-ranch-signal</code>: Contents 쓰기 — 팀 뮤즈를 깨우는 신호벨용
+     (fine-grained: 해당 레포 + Contents: Read and write)<br>
+     classic 토큰이면 <code>repo</code> 범위가 둘 다 포함합니다. 칸반 보기만이면 ① 읽기만으로 됩니다.</p>
   <form id="tokenForm">
     <input type="password" id="tokenInput" placeholder="GitHub 토큰 붙여넣기" autocomplete="off" required>
     <button class="primary" type="submit">연결하고 보드 열기</button>
@@ -97,6 +142,34 @@
 </section>
 
 <main id="board" aria-label="상태 칸반 보드"></main>
+
+<section id="chat" aria-label="대화">
+  <div id="threadPane">
+    <div id="newBox">
+      <h2 style="margin-top:0">새 대화 보내기</h2>
+      <select id="newTeam" aria-label="팀 선택"><option value="">팀 불러오는 중…</option></select>
+      <textarea id="newMsg" placeholder="팀에게 보낼 메시지를 입력하세요"></textarea>
+      <button id="newSend" class="primary" type="button" style="width:100%">보내기</button>
+      <p class="hint">보내면 보드에 이슈가 생성되고 신호벨로 해당 팀 뮤즈를 깨웁니다. 답변까지 몇 분 걸릴 수 있어요.</p>
+    </div>
+    <h2>대화 목록</h2>
+    <div id="threadList"><p class="empty">불러오는 중…</p></div>
+  </div>
+  <div id="convPane">
+    <div id="convHead">
+      <button id="backBtn" type="button">← 목록</button>
+      <div class="t" id="convTitle">대화를 선택하세요</div>
+      <div class="hint" id="convMeta">왼쪽 목록에서 대화를 고르거나 새 대화를 시작하세요. 답변까지 몇 분 걸릴 수 있어요.</div>
+    </div>
+    <div id="messages"><p class="empty">선택된 대화가 없습니다.</p></div>
+    <div id="chatNotice" role="alert"></div>
+    <div id="composer" style="display:none">
+      <textarea id="replyMsg" placeholder="답장 입력 (Ctrl+Enter로 전송)"></textarea>
+      <button id="replySend" class="primary" type="button">전송</button>
+    </div>
+  </div>
+</section>
+
 
 <div id="overlay"></div>
 <aside id="drawer" aria-label="이슈 상세">
@@ -116,7 +189,19 @@ const COLUMNS = [
   ["status:blocked",     "blocked · 막힘",     "var(--blocked)"],
   ["status:done",        "done · 완료",        "var(--done)"],
 ];
-let issues = [], autoTimer = null;
+const SIGNAL_REPO = "muse-ranch-signal";
+/* 팀 라벨 → 신호벨 플래그 파일. 팀이 늘면 여기에 한 줄 추가하면 된다. */
+const SIGNAL_FILES = {
+  "team:palankofficial": "worker-a.txt",
+  "coordinator:rumi": "coordinator.txt",
+};
+const PERM = {
+  boardRead: "naegeon/muse-company Issues 읽기 권한",
+  boardWrite: "naegeon/muse-company Issues 쓰기 권한 (fine-grained: Issues: Read and write)",
+  signalWrite: "naegeon/muse-ranch-signal Contents 쓰기 권한 (fine-grained: Contents: Read and write)",
+};
+let issues = [], autoTimer = null, teamLabels = [];
+let view = "board", currentThread = null, threadComments = [], pollTimer = null, threadHash = "";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -126,12 +211,42 @@ const fmtTime = iso => new Date(iso).toLocaleString("ko-KR", {month:"numeric",da
 
 function showError(msg){ const e=$("error"); e.textContent=msg; e.style.display=msg?"block":"none"; }
 
-async function api(path){
+async function api(path, opts = {}, permHint = PERM.boardRead){
   const res = await fetch("https://api.github.com" + path, {
-    headers: { "Authorization": "Bearer " + token(), "Accept": "application/vnd.github+json" }
+    method: opts.method || "GET",
+    headers: { "Authorization": "Bearer " + token(), "Accept": "application/vnd.github+json",
+               ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
-  if (!res.ok) throw new Error("GitHub API " + res.status + " — 토큰 권한(naegeon/muse-company Issues 읽기)을 확인하세요.");
-  return res.json();
+  if (!res.ok){
+    let detail = "";
+    try { detail = (await res.json()).message || ""; } catch (_) {}
+    const perm = (res.status === 403 || res.status === 404)
+      ? " — 부족할 수 있는 권한: " + permHint + " (토큰에 해당 레포가 포함됐는지도 확인하세요)" : "";
+    throw new Error("GitHub API " + res.status + (detail ? " (" + detail + ")" : "") + perm);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+/* 신호벨: muse-ranch-signal의 팀 플래그 파일을 마커만으로 갱신해 뮤즈를 깨운다. */
+async function ringBell(label, issueNumber){
+  const file = SIGNAL_FILES[label];
+  if (!file) return { skipped: true, label };
+  const marker = "task:issue-" + issueNumber + ":" + Date.now();
+  const cur = await api(`/repos/${OWNER}/${SIGNAL_REPO}/contents/${file}`, {}, PERM.signalWrite);
+  await api(`/repos/${OWNER}/${SIGNAL_REPO}/contents/${file}`,
+    { method: "PUT", body: { message: "signal " + marker, content: btoa(marker + "\n"), sha: cur.sha } },
+    PERM.signalWrite);
+  return { file, marker };
+}
+async function ringForIssue(issue){
+  const targets = labelsOf(issue).filter(l => SIGNAL_FILES[l]);
+  const results = [];
+  for (const label of targets){
+    try { results.push(await ringBell(label, issue.number)); }
+    catch (err) { results.push({ error: String(err.message || err), label }); }
+  }
+  return results;
 }
 
 async function load(){
@@ -140,7 +255,8 @@ async function load(){
     const data = await api(`/repos/${OWNER}/${REPO}/issues?state=all&per_page=100&sort=updated&direction=desc`);
     issues = data.filter(i => !i.pull_request);
     $("lastUpdated").textContent = "마지막 갱신 " + new Date().toLocaleTimeString("ko-KR");
-    buildTeamFilter(); render();
+    buildTeamFilter(); render(); renderThreads();
+    if (!teamLabels.length) loadTeamLabels();
   } catch (err) { showError(String(err.message || err)); }
 }
 
@@ -265,9 +381,178 @@ $("drawerClose").addEventListener("click", closeDetail);
 $("overlay").addEventListener("click", closeDetail);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
 
+
+/* ================= 대화 (스레드 = 이슈 1개) ================= */
+async function loadTeamLabels(){
+  try {
+    const labels = await api(`/repos/${OWNER}/${REPO}/labels?per_page=100`);
+    teamLabels = labels.map(l => l.name)
+      .filter(n => n.startsWith("team:") || n.startsWith("coordinator:"))
+      .sort((a,b) => (a.startsWith("coordinator:")-b.startsWith("coordinator:")) || a.localeCompare(b));
+  } catch (_) {
+    teamLabels = [...new Set(issues.flatMap(i => labelsOf(i)
+      .filter(l => l.startsWith("team:") || l.startsWith("coordinator:"))))].sort();
+  }
+  $("newTeam").innerHTML = teamLabels.length
+    ? teamLabels.map(t => `<option value="${esc(t)}">${esc(t.replace(/^(team|coordinator):/, ""))}</option>`).join("")
+    : '<option value="">팀 라벨 없음</option>';
+}
+
+function setView(v){
+  view = v;
+  $("tabBoard").setAttribute("aria-selected", String(v === "board"));
+  $("tabChat").setAttribute("aria-selected", String(v === "chat"));
+  $("board").style.display = v === "board" && token() ? "flex" : "none";
+  $("chat").style.display = v === "chat" && token() ? "grid" : "none";
+  if (v === "chat"){ renderThreads(); if (!teamLabels.length) loadTeamLabels(); startPolling(); }
+  else stopPolling();
+}
+$("tabBoard").addEventListener("click", () => setView("board"));
+$("tabChat").addEventListener("click", () => setView("chat"));
+
+function renderThreads(){
+  const el = $("threadList");
+  if (!el) return;
+  el.innerHTML = issues.length ? issues.map(i => {
+    const ls = labelsOf(i);
+    const teams = ls.filter(l => l.startsWith("team:") || l.startsWith("coordinator:"));
+    return `<button type="button" class="thread${i.number === currentThread ? " active" : ""}" data-thread="${i.number}">
+      <div class="t">#${i.number} ${esc(i.title)}</div>
+      <div class="m">${teams.map(t => `<span class="badge team">${esc(t.replace(/^(team|coordinator):/, ""))}</span>`).join("")}
+      <span class="badge">${esc(statusOf(i).replace("status:", ""))}</span>
+      <span>갱신 ${esc(fmtTime(i.updated_at))}</span></div></button>`;
+  }).join("") : '<p class="empty">대화 없음</p>';
+  el.querySelectorAll("[data-thread]").forEach(b =>
+    b.addEventListener("click", () => openThread(Number(b.dataset.thread))));
+}
+
+function bubbleHtml(body, who, when){
+  const text = String(body || "");
+  const mine = text.trimStart().startsWith("[소유자]");
+  const sig = (text.trimStart().match(/^\[[^\]]+\]/) || [""])[0];
+  const rest = sig ? text.trimStart().slice(sig.length).trim() : text;
+  return `<div class="bubble ${mine ? "mine" : "theirs"}">
+    <div class="who">${esc(sig || who || "")} · ${esc(fmtTime(when))}</div>
+    <div class="md">${md(rest)}</div></div>`;
+}
+
+function renderMessages(issue){
+  $("messages").innerHTML =
+    bubbleHtml(issue.body, issue.user && issue.user.login, issue.created_at) +
+    threadComments.map(c => bubbleHtml(c.body, c.user && c.user.login, c.created_at)).join("");
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+async function fetchThread(number, force){
+  const issue = await api(`/repos/${OWNER}/${REPO}/issues/${number}`);
+  const comments = await api(`/repos/${OWNER}/${REPO}/issues/${number}/comments?per_page=100`);
+  const hash = issue.updated_at + ":" + comments.length + ":" +
+    (comments.length ? comments[comments.length - 1].updated_at : "");
+  const idx = issues.findIndex(i => i.number === number);
+  if (idx >= 0) issues[idx] = issue; else issues.unshift(issue);
+  if (force || hash !== threadHash){
+    threadHash = hash; threadComments = comments;
+    $("convTitle").textContent = "#" + issue.number + " " + issue.title;
+    $("convMeta").innerHTML = labelsOf(issue).map(l => `<span class="badge">${esc(l)}</span>`).join(" ") +
+      ` · <a href="${esc(issue.html_url)}" target="_blank" rel="noopener" style="color:var(--accent)">GitHub에서 열기 ↗</a>` +
+      ` · 답변까지 몇 분 걸릴 수 있어요 (30초마다 새 답 확인)`;
+    renderMessages(issue); renderThreads();
+  }
+  return issue;
+}
+
+async function openThread(number){
+  currentThread = number; threadHash = "";
+  $("chat").classList.add("thread-open");
+  $("composer").style.display = "flex";
+  $("convTitle").textContent = "#" + number + " 불러오는 중…";
+  $("messages").innerHTML = '<p class="empty">불러오는 중…</p>';
+  notice("");
+  try { await fetchThread(number, true); }
+  catch (err) { notice(String(err.message || err)); }
+  startPolling();
+}
+$("backBtn").addEventListener("click", () => $("chat").classList.remove("thread-open"));
+
+function startPolling(){
+  stopPolling();
+  if (view !== "chat" || !currentThread) return;
+  pollTimer = setInterval(async () => {
+    if (view !== "chat" || !currentThread || document.hidden) return;
+    try { await fetchThread(currentThread, false); } catch (_) {}
+  }, 30000);
+}
+function stopPolling(){ clearInterval(pollTimer); pollTimer = null; }
+
+function notice(msg){
+  const n = $("chatNotice");
+  n.textContent = msg; n.style.display = msg ? "block" : "none";
+}
+function bellWarning(results){
+  const failed = results.filter(r => r.error);
+  const skipped = results.filter(r => r.skipped);
+  let msg = "";
+  if (failed.length) msg += "메시지는 등록됐지만 신호벨을 울리지 못했습니다: " +
+    failed.map(r => r.error).join(" / ") + "\n";
+  if (skipped.length) msg += "신호벨 매핑이 없는 팀이라 깨우지 못했습니다: " +
+    skipped.map(r => r.label).join(", ") + "\n";
+  if (!results.length) msg += "이 대화에는 신호벨 대상 팀 라벨이 없어 깨우지 못했습니다.\n";
+  return msg;
+}
+
+$("newSend").addEventListener("click", async () => {
+  const team = $("newTeam").value, msg = $("newMsg").value.trim();
+  if (!team) return notice("팀을 선택하세요.");
+  if (!msg) return notice("메시지를 입력하세요.");
+  const btn = $("newSend"); btn.disabled = true; notice("");
+  try {
+    const title = msg.split(/\r?\n/)[0].slice(0, 80);
+    const issue = await api(`/repos/${OWNER}/${REPO}/issues`,
+      { method: "POST", body: { title, body: "[소유자]\n\n" + msg, labels: [team, "status:queued"] } },
+      PERM.boardWrite);
+    $("newMsg").value = "";
+    issues.unshift(issue); render(); renderThreads();
+    const warn = bellWarning([await ringBell(team, issue.number).catch(e => ({ error: String(e.message || e), label: team }))]);
+    await openThread(issue.number);
+    if (warn) notice(warn + "뮤즈가 스스로 보드를 확인할 때까지 답이 늦을 수 있습니다.");
+  } catch (err) { notice(String(err.message || err)); }
+  finally { btn.disabled = false; }
+});
+
+async function sendReply(){
+  const msg = $("replyMsg").value.trim();
+  if (!currentThread) return;
+  if (!msg) return notice("답장을 입력하세요.");
+  const btn = $("replySend"); btn.disabled = true; notice("");
+  try {
+    let issue = issues.find(i => i.number === currentThread);
+    await api(`/repos/${OWNER}/${REPO}/issues/${currentThread}/comments`,
+      { method: "POST", body: { body: "[소유자]\n\n" + msg } }, PERM.boardWrite);
+    $("replyMsg").value = "";
+    if (issue && labelsOf(issue).includes("status:done")){
+      await api(`/repos/${OWNER}/${REPO}/issues/${currentThread}/labels/` +
+        encodeURIComponent("status:done"), { method: "DELETE" }, PERM.boardWrite).catch(() => {});
+      await api(`/repos/${OWNER}/${REPO}/issues/${currentThread}/labels`,
+        { method: "POST", body: { labels: ["status:queued"] } }, PERM.boardWrite);
+      if (issue.state === "closed")
+        await api(`/repos/${OWNER}/${REPO}/issues/${currentThread}`,
+          { method: "PATCH", body: { state: "open" } }, PERM.boardWrite);
+    }
+    issue = await fetchThread(currentThread, true);
+    const warn = bellWarning(await ringForIssue(issue));
+    if (warn) notice(warn + "뮤즈가 스스로 보드를 확인할 때까지 답이 늦을 수 있습니다.");
+    render();
+  } catch (err) { notice(String(err.message || err)); }
+  finally { btn.disabled = false; }
+}
+$("replySend").addEventListener("click", sendReply);
+$("replyMsg").addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendReply();
+});
+
 function enterBoard(){
   $("gate").style.display = "none";
-  $("board").style.display = "flex";
+  setView(view);
   $("logoutBtn").style.display = "";
   load();
 }
@@ -281,7 +566,8 @@ $("tokenForm").addEventListener("submit", e => {
 });
 $("logoutBtn").addEventListener("click", () => {
   localStorage.removeItem(TOKEN_KEY);
-  issues = []; $("board").style.display = "none"; $("gate").style.display = "";
+  issues = []; teamLabels = []; currentThread = null; stopPolling();
+  $("board").style.display = "none"; $("chat").style.display = "none"; $("gate").style.display = "";
   $("logoutBtn").style.display = "none"; $("lastUpdated").textContent = ""; closeDetail();
 });
 $("refreshBtn").addEventListener("click", () => { if (token()) load(); });
