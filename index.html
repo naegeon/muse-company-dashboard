@@ -150,7 +150,9 @@
       <select id="newTeam" aria-label="팀 선택"><option value="">팀 불러오는 중…</option></select>
       <textarea id="newMsg" placeholder="팀에게 보낼 메시지를 입력하세요"></textarea>
       <button id="newSend" class="primary" type="button" style="width:100%">보내기</button>
-      <p class="hint">보내면 보드에 이슈가 생성되고 신호벨로 해당 팀 뮤즈를 깨웁니다. 답변까지 몇 분 걸릴 수 있어요.</p>
+      <p class="hint">보내면 보드에 이슈가 생성되고 신호벨로 해당 팀 뮤즈를 깨웁니다. 답변까지 몇 분 걸릴 수 있어요.<br>
+      “모두에게”는 루미와 palankofficial 둘 다 깨웁니다. 중복 방지: 질문·공지는 각자 서명 붙여 답변하고,
+      작업지시는 코디네이터가 받아 워커에게 티켓으로 배분하며 워커는 직접 중복 착수하지 않습니다.</p>
     </div>
     <h2>대화 목록</h2>
     <div id="threadList"><p class="empty">불러오는 중…</p></div>
@@ -195,6 +197,9 @@ const SIGNAL_FILES = {
   "team:palankofficial": "worker-a.txt",
   "coordinator:rumi": "coordinator.txt",
 };
+/* "모두에게" (복수 대상): 두 라벨을 모두 붙이고 신호벨 두 개를 모두 울린다. */
+const ALL_TARGET = "__all__";
+const ALL_LABELS = ["coordinator:rumi", "team:palankofficial"];
 const PERM = {
   boardRead: "naegeon/muse-company Issues 읽기 권한",
   boardWrite: "naegeon/muse-company Issues 쓰기 권한 (fine-grained: Issues: Read and write)",
@@ -394,7 +399,8 @@ async function loadTeamLabels(){
       .filter(l => l.startsWith("team:") || l.startsWith("coordinator:"))))].sort();
   }
   $("newTeam").innerHTML = teamLabels.length
-    ? teamLabels.map(t => `<option value="${esc(t)}">${esc(t.replace(/^(team|coordinator):/, ""))}</option>`).join("")
+    ? teamLabels.map(t => `<option value="${esc(t)}">${esc(t.replace(/^(team|coordinator):/, ""))}</option>`).join("") +
+      `<option value="${ALL_TARGET}">모두에게 (루미 + palankofficial)</option>`
     : '<option value="">팀 라벨 없음</option>';
 }
 
@@ -507,12 +513,16 @@ $("newSend").addEventListener("click", async () => {
   const btn = $("newSend"); btn.disabled = true; notice("");
   try {
     const title = msg.split(/\r?\n/)[0].slice(0, 80);
+    const targetLabels = team === ALL_TARGET ? [...ALL_LABELS] : [team];
     const issue = await api(`/repos/${OWNER}/${REPO}/issues`,
-      { method: "POST", body: { title, body: "[소유자]\n\n" + msg, labels: [team, "status:queued"] } },
+      { method: "POST", body: { title, body: "[소유자]\n\n" + msg, labels: [...targetLabels, "status:queued"] } },
       PERM.boardWrite);
     $("newMsg").value = "";
     issues.unshift(issue); render(); renderThreads();
-    const warn = bellWarning([await ringBell(team, issue.number).catch(e => ({ error: String(e.message || e), label: team }))]);
+    /* ringForIssue가 이슈 라벨을 순회하므로 "모두에게"면 벨 두 개가 모두 울린다.
+       생성 응답 라벨이 비어 있을 경우를 대비해 대상 라벨로 보강한다. */
+    const warn = bellWarning(await ringForIssue(
+      { number: issue.number, labels: [...new Set([...labelsOf(issue), ...targetLabels])] }));
     await openThread(issue.number);
     if (warn) notice(warn + "뮤즈가 스스로 보드를 확인할 때까지 답이 늦을 수 있습니다.");
   } catch (err) { notice(String(err.message || err)); }
